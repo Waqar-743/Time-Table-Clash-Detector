@@ -18,8 +18,25 @@ CREATE TABLE public.subjects (
 -- Enable Row Level Security (RLS)
 ALTER TABLE public.subjects ENABLE ROW LEVEL SECURITY;
 
--- Create policy to allow users to see only their own subjects
--- Note: This assumes you use Supabase Auth and link via user_id
--- For now, a simple policy if you aren't using full Auth yet:
-CREATE POLICY "Allow public access for demo" ON public.subjects
-  FOR ALL USING (true);
+-- Anyone holding the public anon key could previously read, change and
+-- delete every row ("FOR ALL USING (true)"). Only signed-in users get access
+-- now. They can read all subjects, because clash detection compares
+-- timetables across users, but can only write rows tagged with their own email.
+DROP POLICY IF EXISTS "Allow public access for demo" ON public.subjects;
+
+CREATE POLICY "Signed-in users can read subjects" ON public.subjects
+  FOR SELECT TO authenticated
+  USING (true);
+
+CREATE POLICY "Users can add their own subjects" ON public.subjects
+  FOR INSERT TO authenticated
+  WITH CHECK (lower(user_email) = lower(auth.jwt() ->> 'email'));
+
+CREATE POLICY "Users can update their own subjects" ON public.subjects
+  FOR UPDATE TO authenticated
+  USING (lower(user_email) = lower(auth.jwt() ->> 'email'))
+  WITH CHECK (lower(user_email) = lower(auth.jwt() ->> 'email'));
+
+CREATE POLICY "Users can delete their own subjects" ON public.subjects
+  FOR DELETE TO authenticated
+  USING (lower(user_email) = lower(auth.jwt() ->> 'email'));
